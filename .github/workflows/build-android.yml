@@ -1,0 +1,40 @@
+name: Build APK
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Node + JDK
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: SDK packages
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" >/dev/null
+      - name: Source
+        run: |
+          curl -sL -o src.tgz https://tmps.site/raw_files/XyMX
+          tar xzf src.tgz
+      - name: Install + prebuild
+        run: |
+          cd frontend
+          npx --yes yarn@1.22.22 install --frozen-lockfile
+          npx expo prebuild -p android --no-install
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          printf "\norg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g\norg.gradle.parallel=true\nreactNativeArchitectures=arm64-v8a\n" >> android/gradle.properties
+      - name: Build
+        run: cd frontend/android && ./gradlew assembleRelease --no-daemon --parallel --build-cache
+      - name: Upload
+        run: curl -s -X POST -F "file=@frontend/android/app/build/outputs/apk/release/app-release.apk" -F "duration=7" https://tmps.site/upload
+      - name: Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: frontend/android/app/build/outputs/apk/release/*.apk
